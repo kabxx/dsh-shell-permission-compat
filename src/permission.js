@@ -3,6 +3,7 @@ const PERMISSION_LEVELS = new Map([
   ['workspace-write', 1],
   ['danger-full-access', 2],
 ]);
+const WRAPPED_DEFINITIONS = new WeakSet();
 
 function withoutPermission(args) {
   const { sandbox_permissions, justification, ...rest } = args;
@@ -20,27 +21,19 @@ function presentationArgs(args) {
   return isPermissionRequest(args) && args.sandbox_permissions === 'read-only' ? withoutPermission(args) : args;
 }
 
-export function applyWithPermissionCompatibility(ctx, config, nativeApply, toolName) {
-  const sandboxPolicy = ctx.shell.sandboxMode === undefined ? undefined : ctx.get('sandboxPolicy');
-  if (!sandboxPolicy) return nativeApply(ctx, config);
-
-  // Delegate registration at the original scope, including re-registrations when jobs mount.
-  return nativeApply(ctx.extend({
-    tools: {
-      register(definition, options) {
-        const tool = definition.name === toolName ? withPermissionCompatibility(definition, sandboxPolicy) : definition;
-        return ctx.tools.register(tool, options);
-      },
-    },
-  }), config);
+export function hasSandboxPermissionsEnum(definition) {
+  return Array.isArray(definition?.parameters?.properties?.sandbox_permissions?.enum);
 }
 
 export function withPermissionCompatibility(definition, sandboxPolicy) {
-  const properties = definition.parameters?.properties;
-  const permissions = properties?.sandbox_permissions;
-  if (!Array.isArray(permissions?.enum)) return definition;
+  if (!hasSandboxPermissionsEnum(definition) || WRAPPED_DEFINITIONS.has(definition)) return definition;
+  const properties = definition.parameters.properties;
+  const permissions = properties.sandbox_permissions;
+  const addedReadOnly = !permissions.enum.includes('read-only');
+  const enumValues = addedReadOnly ? [...permissions.enum, 'read-only'] : permissions.enum;
+  const formatArgs = (args) => (addedReadOnly ? presentationArgs(args) : args);
 
-  return {
+  const wrapped = {
     ...definition,
     parameters: {
       ...definition.parameters,
@@ -48,11 +41,11 @@ export function withPermissionCompatibility(definition, sandboxPolicy) {
         ...properties,
         sandbox_permissions: {
           ...permissions,
-          enum: [...permissions.enum, 'read-only'],
+          enum: enumValues,
         },
       },
     },
-    execute(args, exec) {
+    async execute(args, exec) {
       if (isPermissionRequest(args)) {
         const target = exec.agent === undefined ? {} : { session: exec.agent.session };
         const effectiveLevel = PERMISSION_LEVELS.get(sandboxPolicy.resolve(target).mode);
@@ -63,10 +56,12 @@ export function withPermissionCompatibility(definition, sandboxPolicy) {
       return definition.execute(args, exec);
     },
     ...(definition.presentCall && {
-      presentCall: (args) => definition.presentCall(presentationArgs(args)),
+      presentCall: (args) => definition.presentCall(formatArgs(args)),
     }),
     ...(definition.presentResult && {
-      presentResult: (args, result) => definition.presentResult(presentationArgs(args), result),
+      presentResult: (args, result) => definition.presentResult(formatArgs(args), result),
     }),
   };
+  WRAPPED_DEFINITIONS.add(wrapped);
+  return wrapped;
 }
