@@ -1,6 +1,6 @@
 {
   "name": "@kabxx/dsh-shell-permission-compat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Accept Bash and PowerShell permission requests already satisfied by the active DeepSeek Harness sandbox.",
   "license": "MIT",
   "type": "module",
