@@ -98,6 +98,48 @@ test('passes unsandboxed definitions and invalid or unrecognized requests throug
   assert.equal((await unrecognized.execute(args, exec)).args, args);
 });
 
+test('retains live runtime descriptions, controls, and sandbox availability', async () => {
+  let confined = true;
+  let language = 'typescript';
+  let timeoutMs = 1_000;
+  const native = {
+    ...definition,
+    get description() {
+      return `Execute ${language} code`;
+    },
+    get parameters() {
+      return {
+        type: 'object',
+        properties: {
+          code: { type: 'string', description: language },
+          timeoutMs: { type: 'number', description: `Default ${timeoutMs}` },
+          ...(confined ? definition.parameters.properties : {}),
+        },
+        required: ['code'],
+      };
+    },
+  };
+  const tool = withPermissionCompatibility(native, { resolve: () => ({ mode: 'danger-full-access' }) });
+  const args = { code: 'return 1', sandbox_permissions: 'read-only', justification: 'Reason.' };
+
+  assert.equal(tool.description, 'Execute typescript code');
+  assert.deepEqual(tool.parameters.properties.sandbox_permissions.enum, [...modes.slice(1), 'read-only']);
+  assert.deepEqual((await tool.execute(args, exec)).args, { code: 'return 1' });
+  assert.equal(Object.getOwnPropertyDescriptor(tool, 'description').get,
+    Object.getOwnPropertyDescriptor(native, 'description').get);
+
+  language = 'python';
+  timeoutMs = 2_000;
+  assert.equal(tool.description, 'Execute python code');
+  assert.equal(tool.parameters.properties.code.description, 'python');
+  assert.equal(tool.parameters.properties.timeoutMs.description, 'Default 2000');
+  assert.deepEqual(tool.parameters.required, ['code']);
+
+  confined = false;
+  assert.equal(tool.parameters.properties.sandbox_permissions, undefined);
+  assert.equal((await tool.execute(args, exec)).args, args);
+});
+
 test('rejects asynchronously when sandboxPolicy.resolve throws and avoids double wrapping', async () => {
   const boom = new Error('invalid session cwd');
   const tool = withPermissionCompatibility(definition, {

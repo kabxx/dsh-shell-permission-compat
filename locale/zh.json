@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-shell-permission-compat",
-    "description": "直接放行已被当前沙箱满足的 bash / pwsh 权限请求（含 read-only），仅在实际提权时触发审批；不覆写预设，启停即时生效。"
+    "description": "直接放行已被当前沙箱满足的 `bash`、`pwsh`、`write`、`edit`、`apply_patch` 权限请求（含 `read-only`），仅在实际提权时触发审批。"
   }
 }

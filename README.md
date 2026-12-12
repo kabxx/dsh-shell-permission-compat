@@ -1,12 +1,12 @@
 # @kabxx/dsh-shell-permission-compat
 
-面向 DeepSeek Harness 的 Shell 权限兼容插件。
+面向 DeepSeek Harness 的 Shell 与文件工具权限兼容插件。
 
-- **不覆写预设**：作为独立 Host 插件动态包装每个会话可见的原生 `bash`（Linux / macOS / WSL）和 `pwsh`（原生 Windows）工具，保留原生提示词、终端卡片、后台任务与审批链路。
-- **自动兼容各类预设与插件**：内置预设（`standard`、`ptc`、`cordis`）、自定义预设与无预设配置均自动生效，与覆写预设的插件（如 `@kabxx/dsh-spinejit`）天然共存且不依赖加载顺序；自动跳过不含 `sandbox_permissions` 的工具以及被子智能体限制隐藏的 Shell。
-- **三档权限向下兼容**：在 `sandbox_permissions` 枚举中补上 `read-only`；当请求的最低权限已被当前沙箱满足时，直接沿用当前有效权限执行，仅在实际提权时触发原生审批：
+- **覆盖工具**：插件启用时，对当前可用且带有权限参数的 `bash`、`pwsh`、`write`、`edit` 和 `apply_patch` 提供兼容；五种工具随插件统一启用或停用。
+- **保留 DSH 注册约束**：尊重条件注册和 Agent 工具限制。若其他插件先在同一 Agent 作用域注册了 `write` / `edit`，本插件保留该工具且不包装。
+- **三档权限兼容**：当工具请求的权限已被当前会话权限满足时，沿用当前权限执行；实际提权仍交由 DSH 原生审批：
 
-| 当前有效权限 | 直接放行的请求值 |
+| 当前有效权限 | 可直接沿用当前权限的请求值 |
 | --- | --- |
 | `danger-full-access` | `danger-full-access`、`workspace-write`、`read-only` |
 | `workspace-write` | `workspace-write`、`read-only` |
@@ -23,7 +23,8 @@ dsh plugin --profile web add @kabxx/dsh-shell-permission-compat
 也可在 DSH Web 的「插件 → 添加插件」中输入 `@kabxx/dsh-shell-permission-compat` 安装并启用（使用其他配置档案时，将 `--profile web` 替换为对应档案名）。本地调试源码时，直接填入克隆后的仓库目录绝对路径或在仓库目录执行 `dsh plugin --profile web add .`。
 
 - **启停生效**：在支持热重载的档案（如默认 `web` 档案）中，启用、停用或卸载会在下次工具调用时即时生效并恢复原生工具；关闭热重载的档案需重启 DSH 生效。
-- **适用边界**：仅作用于通过 `ToolsService` 注册的 `bash` / `pwsh`（`preset-ptc` 内层 `tools.bash` / `tools.pwsh` 会生效，外层 `run_code` 不受影响）；若其他插件已先在当前会话作用域直接注册同名 Shell 工具，本插件会自动跳过以避免冲突。
+- **适用边界**：兼容作用于通过 DSH `ToolsService` 注册且带有 `sandbox_permissions` 参数的 `bash`、`pwsh`、`write`、`edit` 和 `apply_patch`；仅对当前存在的工具生效。五种工具随插件统一启用或停用。本插件尊重 DSH 条件注册和 Agent 限制：如果其他插件先在同一 Agent 作用域注册了同名工具，本插件保留该本地工具且不包装。
+- **PTC 边界**：外层 PTC `run_code` 保持 DSH 原生实现，不由本插件包装；PTC 程序内的工具调用仍由各工具按自己的 DSH 权限规则处理。
 - **从 `0.1.x` 升级到 `0.2.0`**：移除了 `./bash`、`./pwsh` 子路径导出与三套预设覆写补丁，升级后需重启一次 DSH；若旧自定义预设曾手工指向 `@kabxx/dsh-shell-permission-compat/bash` 或 `/pwsh`，请改回原生 `@deepseek-ai/dsh-tool-bash` / `@deepseek-ai/dsh-tool-pwsh`，保持本插件启用即可。
 
 ## 开发
@@ -41,7 +42,7 @@ npm pack --dry-run
 
 | 路径 | 内容 |
 | --- | --- |
-| [`src/index.js`](src/index.js) | Host 插件入口：按 Agent 作用域动态包装 `bash` / `pwsh` 并同步生命周期 |
+| [`src/index.js`](src/index.js) | Host 插件入口：按 Agent 作用域动态包装 Shell 和文件工具，并同步生命周期与限制 |
 | [`src/permission.js`](src/permission.js) | `sandbox_permissions` 等级判定、参数归一化与轨迹展示适配 |
 | [`cordis.patch.yml`](cordis.patch.yml) | Host 插件注册补丁 |
 | [`locale/`](locale/) | 插件中英文名称与说明 |

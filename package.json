@@ -1,7 +1,7 @@
 {
   "name": "@kabxx/dsh-shell-permission-compat",
-  "version": "0.2.0",
-  "description": "Accept Bash and PowerShell permission requests already satisfied by the active DeepSeek Harness sandbox.",
+  "version": "0.3.0",
+  "description": "Permission compatibility for DeepSeek Harness shell and file tools: bash, pwsh, write, edit, and apply_patch.",
   "license": "MIT",
   "type": "module",
   "publishConfig": {
@@ -24,10 +24,11 @@
     "icon.svg"
   ],
   "scripts": {
-    "check": "node --check src/index.js && node --check src/permission.js",
+    "check": "node --check src/index.js && node --check src/permission.js && node --check src/ptc.js",
     "test": "node --test"
   },
   "peerDependencies": {
+    "@deepseek-ai/schemastery": "~3.19.0",
     "@deepseek-ai/dsh-scope": ">=0.2.2-rc.5 <0.3.0-0"
   },
   "engines": {

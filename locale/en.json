@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "dsh-shell-permission-compat",
-    "description": "Accept bash and pwsh sandbox_permissions requests (including read-only) already satisfied by the active sandbox without overriding presets, prompting only for wider access."
+    "description": "Directly allow permission requests for `bash`, `pwsh`, `write`, `edit`, and `apply_patch` that are already satisfied by the active sandbox (including `read-only`); request approval only for actual permission escalations."
   }
 }

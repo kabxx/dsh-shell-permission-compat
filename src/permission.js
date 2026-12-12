@@ -27,41 +27,68 @@ export function hasSandboxPermissionsEnum(definition) {
 
 export function withPermissionCompatibility(definition, sandboxPolicy) {
   if (!hasSandboxPermissionsEnum(definition) || WRAPPED_DEFINITIONS.has(definition)) return definition;
-  const properties = definition.parameters.properties;
-  const permissions = properties.sandbox_permissions;
-  const addedReadOnly = !permissions.enum.includes('read-only');
-  const enumValues = addedReadOnly ? [...permissions.enum, 'read-only'] : permissions.enum;
-  const formatArgs = (args) => (addedReadOnly ? presentationArgs(args) : args);
+  const formatArgs = (args) => {
+    const permissions = definition.parameters?.properties?.sandbox_permissions;
+    return Array.isArray(permissions?.enum) && !permissions.enum.includes('read-only')
+      ? presentationArgs(args)
+      : args;
+  };
 
-  const wrapped = {
-    ...definition,
+  // PTC derives descriptions and parameters from its current runtime. Retain
+  // native getters and compute the extra enum value whenever schema is read.
+  const wrapped = Object.create(Object.getPrototypeOf(definition), {
+    ...Object.getOwnPropertyDescriptors(definition),
     parameters: {
-      ...definition.parameters,
-      properties: {
-        ...properties,
-        sandbox_permissions: {
-          ...permissions,
-          enum: enumValues,
-        },
+      enumerable: true,
+      configurable: true,
+      get() {
+        const parameters = definition.parameters;
+        const permissions = parameters?.properties?.sandbox_permissions;
+        if (!Array.isArray(permissions?.enum) || permissions.enum.includes('read-only')) return parameters;
+        return {
+          ...parameters,
+          properties: {
+            ...parameters.properties,
+            sandbox_permissions: {
+              ...permissions,
+              enum: [...permissions.enum, 'read-only'],
+            },
+          },
+        };
       },
     },
-    async execute(args, exec) {
-      if (isPermissionRequest(args)) {
-        const target = exec.agent === undefined ? {} : { session: exec.agent.session };
-        const effectiveLevel = PERMISSION_LEVELS.get(sandboxPolicy.resolve(target).mode);
-        if (effectiveLevel !== undefined && PERMISSION_LEVELS.get(args.sandbox_permissions) <= effectiveLevel) {
-          return definition.execute(withoutPermission(args), exec);
+    execute: {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      async value(args, exec) {
+        if (hasSandboxPermissionsEnum(definition) && isPermissionRequest(args)) {
+          const target = exec.agent === undefined ? {} : { session: exec.agent.session };
+          const effectiveLevel = PERMISSION_LEVELS.get(sandboxPolicy.resolve(target).mode);
+          if (effectiveLevel !== undefined && PERMISSION_LEVELS.get(args.sandbox_permissions) <= effectiveLevel) {
+            return definition.execute(withoutPermission(args), exec);
+          }
         }
-      }
-      return definition.execute(args, exec);
+        return definition.execute(args, exec);
+      },
     },
     ...(definition.presentCall && {
-      presentCall: (args) => definition.presentCall(formatArgs(args)),
+      presentCall: {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: (args) => definition.presentCall(formatArgs(args)),
+      },
     }),
     ...(definition.presentResult && {
-      presentResult: (args, result) => definition.presentResult(formatArgs(args), result),
+      presentResult: {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: (args, result) => definition.presentResult(formatArgs(args), result),
+      },
     }),
-  };
+  });
   WRAPPED_DEFINITIONS.add(wrapped);
   return wrapped;
 }
